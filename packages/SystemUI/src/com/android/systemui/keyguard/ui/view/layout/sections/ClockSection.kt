@@ -53,6 +53,8 @@ import com.android.systemui.util.ui.value
 import dagger.Lazy
 import javax.inject.Inject
 import kotlinx.coroutines.DisposableHandle
+import android.database.ContentObserver
+import android.os.Handler
 
 internal fun ConstraintSet.setVisibility(views: Iterable<View>, visibility: Int) =
     views.forEach { view -> this.setVisibility(view.id, visibility) }
@@ -80,6 +82,7 @@ constructor(
     private val largeScreenHeaderHelperLazy: Lazy<LargeScreenHeaderHelper>,
 ) : KeyguardSection() {
     private var disposableHandle: DisposableHandle? = null
+    private var settingsObserver: ContentObserver? = null
 
     override fun addViews(constraintLayout: ConstraintLayout) {}
 
@@ -95,6 +98,21 @@ constructor(
                 rootViewModel,
                 aodBurnInViewModel,
             )
+
+        if (settingsObserver == null) {
+    settingsObserver =
+        object : ContentObserver(Handler(context.mainLooper)) {
+            override fun onChange(selfChange: Boolean) {
+                blueprintInteractor.get().refreshBlueprint()
+            }
+        }
+
+    context.contentResolver.registerContentObserver(
+        Settings.Secure.getUriFor("hide_lockscreen_clock"),
+        false,
+        settingsObserver!!
+    )
+}
     }
 
     override fun applyConstraints(constraintSet: ConstraintSet) {
@@ -123,18 +141,26 @@ constructor(
             setAlpha(getTargetClockFace(clock).views, 1F)
             setAlpha(getNonTargetClockFace(clock).views, 0F)
 
-            // Hide small clock when custom clock is enabled by setting alpha to 0
-            val isCustomClockEnabled = Settings.Secure.getIntForUser(
-                    context.contentResolver,
-                    Settings.Secure.LOCK_SCREEN_CUSTOM_CLOCK_STYLE,
-                    0,
-                    UserHandle.USER_CURRENT
-            ) != 0
+            val hideLockscreenClock = Settings.Secure.getInt(
+                context.contentResolver,
+                "hide_lockscreen_clock",
+                0
+            ) == 1
 
-            if (isCustomClockEnabled) {
-                setAlpha(ClockViewIds.LOCKSCREEN_CLOCK_VIEW_SMALL, 0F)
-                setAlpha(ClockViewIds.LOCKSCREEN_CLOCK_VIEW_LARGE, 0F)
-            }
+        if (hideLockscreenClock) {
+            setVisibility(ClockViewIds.LOCKSCREEN_CLOCK_VIEW_SMALL, GONE)
+            setVisibility(ClockViewIds.LOCKSCREEN_CLOCK_VIEW_LARGE, GONE)
+
+            constraintSet.setVisibility(
+                sharedR.id.date_smartspace_view,
+                View.GONE
+            )
+
+            constraintSet.setVisibility(
+                R.id.keyguard_slice_view,
+                View.GONE
+            )
+        }
 
             if (!keyguardClockViewModel.isLargeClockVisible.value) {
                 if (keyguardClockViewModel.shouldDateWeatherBeBelowSmallClock.value) {

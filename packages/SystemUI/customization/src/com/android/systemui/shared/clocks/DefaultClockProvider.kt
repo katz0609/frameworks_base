@@ -39,6 +39,7 @@ import com.android.systemui.shared.clocks.FlexClockController.Companion.getDefau
 private val TAG = DefaultClockProvider::class.simpleName
 const val DEFAULT_CLOCK_ID = "DEFAULT"
 const val FLEX_CLOCK_ID = "DIGITAL_CLOCK_FLEX"
+const val NOCLOCK_ID = "NOCLOCK"
 
 /** Provides the default system clock */
 class DefaultClockProvider
@@ -57,7 +58,9 @@ constructor(
     }
 
     override fun getClocks(): List<ClockMetadata> {
-        var clocks = listOf(ClockMetadata(DEFAULT_CLOCK_ID))
+        var clocks = listOf(ClockMetadata(DEFAULT_CLOCK_ID),
+        ClockMetadata(NOCLOCK_ID),
+        )
         if (isClockReactiveVariantsEnabled) {
             clocks +=
                 ClockMetadata(
@@ -73,7 +76,15 @@ constructor(
         if (getClocks().all { it.clockId != settings.clockId }) {
             throw IllegalArgumentException("${settings.clockId} is unsupported by $TAG")
         }
-
+        if (settings.clockId == NOCLOCK_ID) {
+    return NoClockController(
+        ctx,
+        layoutInflater,
+        resources,
+        settings,
+        messageBuffers
+             )
+        }
         return if (isClockReactiveVariantsEnabled) {
             val buffers = messageBuffers ?: ClockMessageBuffers(ClockLogger.DEFAULT_MESSAGE_BUFFER)
             val fontAxes = getDefaultAxes(settings).merge(settings.axes)
@@ -100,10 +111,21 @@ constructor(
     }
 
     override fun getClockPickerConfig(settings: ClockSettings): ClockPickerConfig {
-        if (getClocks().all { it.clockId != settings.clockId }) {
-            throw IllegalArgumentException("${settings.clockId} is unsupported by $TAG")
-        }
+    if (getClocks().all { it.clockId != settings.clockId }) {
+        throw IllegalArgumentException("${settings.clockId} is unsupported by $TAG")
+    }
 
+    if (settings.clockId == NOCLOCK_ID) {
+        return ClockPickerConfig(
+            NOCLOCK_ID,
+            "No Clock",
+            "Hide lockscreen clock",
+            resources.getDrawable(R.drawable.clock_default_thumbnail, null),
+            isReactiveToTone = false,
+            axes = emptyList(),
+            presetConfig = null,
+             )
+         }
         if (!isClockReactiveVariantsEnabled) {
             return ClockPickerConfig(
                 settings.clockId ?: DEFAULT_CLOCK_ID,
